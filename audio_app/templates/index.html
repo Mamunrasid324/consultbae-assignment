@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Audio Submission - ConsultBae</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 40px auto; padding: 0 16px; color: #222; }
+    h1 { font-size: 1.4rem; }
+    label { display: block; margin-top: 14px; font-weight: 600; font-size: 0.9rem; }
+    input[type=text], input[type=tel] { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; }
+    .flash { background: #fff3cd; border: 1px solid #ffe69c; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
+    button { margin-top: 8px; padding: 8px 14px; cursor: pointer; }
+    #recBtn.recording { background: #d9534f; color: white; }
+    #status { font-size: 0.85rem; color: #666; margin-top: 6px; }
+    audio { width: 100%; margin-top: 10px; }
+    nav { margin-bottom: 16px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <nav><a href="{{ url_for('submissions') }}">View all submissions &rarr;</a></nav>
+  <h1>Submit a voice recording</h1>
+
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}
+      {% for m in messages %}<div class="flash">{{ m }}</div>{% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <form id="form" method="post" action="{{ url_for('submit') }}" enctype="multipart/form-data">
+    <label for="name">Name</label>
+    <input type="text" id="name" name="name" required>
+
+    <label for="phone">Phone number</label>
+    <input type="tel" id="phone" name="phone" required>
+
+    <label>Record in browser</label>
+    <button type="button" id="recBtn">Start recording</button>
+    <div id="status"></div>
+    <audio id="preview" controls style="display:none"></audio>
+
+    <label for="fileInput">...or upload an audio file instead</label>
+    <input type="file" id="fileInput" name="audio" accept="audio/*">
+    <br>
+    <button type="submit">Submit</button>
+  </form>
+
+  <script>
+    let mediaRecorder, chunks = [], recordedBlob = null;
+    const recBtn = document.getElementById('recBtn');
+    const statusEl = document.getElementById('status');
+    const preview = document.getElementById('preview');
+    const fileInput = document.getElementById('fileInput');
+    const form = document.getElementById('form');
+
+    recBtn.addEventListener('click', async () => {
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        chunks = [];
+        mediaRecorder.ondataavailable = e => chunks.push(e.data);
+        mediaRecorder.onstop = () => {
+          recordedBlob = new Blob(chunks, { type: 'audio/webm' });
+          preview.src = URL.createObjectURL(recordedBlob);
+          preview.style.display = 'block';
+          fileInput.value = '';
+        };
+        mediaRecorder.start();
+        recBtn.textContent = 'Stop recording';
+        recBtn.classList.add('recording');
+        statusEl.textContent = 'Recording...';
+      } else {
+        mediaRecorder.stop();
+        recBtn.textContent = 'Start recording';
+        recBtn.classList.remove('recording');
+        statusEl.textContent = 'Recording captured. Ready to submit.';
+      }
+    });
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length) {
+        recordedBlob = null;
+        preview.style.display = 'none';
+        statusEl.textContent = 'File selected: ' + fileInput.files[0].name;
+      }
+    });
+
+    form.addEventListener('submit', (e) => {
+      // if we have a recorded blob (and no chosen file), swap it in as the upload
+      if (recordedBlob && fileInput.files.length === 0) {
+        e.preventDefault();
+        const dt = new DataTransfer();
+        const file = new File([recordedBlob], 'recording.webm', { type: 'audio/webm' });
+        dt.items.add(file);
+        fileInput.files = dt.files;
+        fileInput.name = 'audio';
+        form.submit();
+      }
+    });
+  </script>
+</body>
+</html>
